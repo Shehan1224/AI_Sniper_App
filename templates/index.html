@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AI Sniper Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        
+        /* Tabs Styling */
+        .nav-tabs .nav-link { color: #94a3b8; background: #1e293b; border: 1px solid #334155; margin-right: 5px; cursor: pointer; }
+        .nav-tabs .nav-link.active { color: #fff; background: #2563eb; border-color: #2563eb; }
+        .nav-tabs .nav-link.disabled { opacity: 0.5; cursor: not-allowed; } /* Lock Style */
+
+        .card { background-color: #1e293b; border: 1px solid #334155; margin-top: 20px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .form-control { background-color: #334155; border: 1px solid #475569; color: #fff; }
+        .form-control:focus { background-color: #334155; color: #fff; box-shadow: none; border-color: #3b82f6; }
+        
+        #logsArea { height: 400px; overflow-y: scroll; background: #000; font-family: 'Courier New', monospace; padding: 15px; color: #00ff00; font-size: 14px; border-radius: 5px; }
+        
+        .step-section { display: none; animation: fadeIn 0.5s; }
+        .step-active { display: block; }
+        .risk-high { color: #ff6b6b; font-weight: bold; }
+        .risk-safe { color: #4ade80; font-weight: bold; }
+
+        /* LOADING OVERLAY (Screen Lock) */
+        #loadingOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85); z-index: 9999;
+            display: none; flex-direction: column; justify-content: center; align-items: center;
+        }
+        .spinner { width: 50px; height: 50px; border: 5px solid #333; border-top: 5px solid #3b82f6; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="container py-4">
+
+    <div id="loadingOverlay">
+        <div class="spinner mb-3"></div>
+        <h3 id="loadingText" class="text-white">Processing... Please Wait...</h3>
+        <p class="text-muted">Do not close this window.</p>
+    </div>
+
+    <ul class="nav nav-tabs" id="myTab" role="tablist">
+        <li class="nav-item"><button class="nav-link active" id="home-tab" data-bs-toggle="tab" data-bs-target="#home" type="button">🏠 Strategy Setup</button></li>
+        <li class="nav-item"><button class="nav-link" id="connect-tab" data-bs-toggle="tab" data-bs-target="#connect" type="button">🔌 Connect Exchange</button></li>
+        <li class="nav-item"><button class="nav-link" id="logs-tab" data-bs-toggle="tab" data-bs-target="#logs" type="button">📜 Bot Logs</button></li>
+    </ul>
+
+    <div class="tab-content" id="myTabContent">
+
+        <div class="tab-pane fade" id="connect" role="tabpanel">
+            <div class="card p-4 mx-auto" style="max-width: 600px;">
+                <h4 class="mb-4">🔑 Binance API Connection</h4>
+                <div class="mb-3">
+                    <label>API Key</label>
+                    <input type="text" id="apiKey" class="form-control" placeholder="Enter Binance API Key">
+                </div>
+                <div class="mb-3">
+                    <label>Secret Key</label>
+                    <input type="password" id="secret" class="form-control" placeholder="Enter Secret Key">
+                </div>
+                <button onclick="connectExchange()" class="btn btn-primary w-100">Connect & Save</button>
+                <div id="connectionStatus" class="mt-3 text-center"></div>
+            </div>
+        </div>
+
+        <div class="tab-pane fade show active" id="home" role="tabpanel">
+            
+            <div id="step1" class="step-section step-active">
+                <div class="card p-4">
+                    <h4>1️⃣ Train Your AI Brain</h4>
+                    <p class="text-secondary">Enter coins to teach the AI. The system will lock while training.</p>
+                    <input type="text" id="trainCoins" class="form-control mb-3" placeholder="ETH/USDT, SOL/USDT, BNB/USDT">
+                    <button onclick="runTraining()" class="btn btn-primary" id="btnTrain">🧠 Start Training</button>
+                </div>
+            </div>
+
+            <div id="step2" class="step-section">
+                <div class="card p-4">
+                    <h4>2️⃣ Risk Management & Backtest</h4>
+                    <p class="text-secondary">Testing on last 30 days. Set your risk per trade.</p>
+                    
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label>Risk per Trade (% of Balance)</label>
+                            <input type="number" id="riskPct" class="form-control" value="5">
+                        </div>
+                        <div class="col-md-4">
+                            <label>Leverage (x)</label>
+                            <input type="number" id="leverage" class="form-control" value="5">
+                        </div>
+                        <div class="col-md-4">
+                            <label>Test Days</label>
+                            <input type="number" id="days" class="form-control" value="30">
+                        </div>
+                    </div>
+                    
+                    <button onclick="runBacktest()" class="btn btn-info w-100" id="btnBacktest">📊 Run Backtest</button>
+                    
+                    <div id="resultsArea" class="d-none mt-3">
+                        <table class="table table-dark table-hover">
+                            <thead><tr><th>Coin</th><th>Win Rate</th><th>Profit</th><th>Risk</th><th>Select</th></tr></thead>
+                            <tbody id="btTableBody"></tbody>
+                        </table>
+                        <button onclick="goToLive()" class="btn btn-success w-100 mt-2">Proceed to Live Trading ➡️</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="step3" class="step-section">
+                <div class="card p-4 border-success">
+                    <h4 class="text-success">3️⃣ Live Sniper Bot</h4>
+                    <div class="alert alert-dark">
+                        <strong>Selected Coins:</strong> <span id="selectedCoinsDisplay"></span><br>
+                        <strong>Risk:</strong> <span id="displayRisk"></span>% per trade | <strong>Leverage:</strong> <span id="displayLev"></span>x
+                    </div>
+                    
+                    <div class="d-grid gap-2">
+                        <button onclick="startBot()" id="btnStart" class="btn btn-success btn-lg">🚀 START SNIPER</button>
+                        <button onclick="stopBot()" id="btnStop" class="btn btn-danger btn-lg d-none">🛑 STOP BOT</button>
+                        <button onclick="resetFlow()" id="btnNewPair" class="btn btn-warning mt-2">🔄 New Pair / Strategy</button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="tab-pane fade" id="logs" role="tabpanel">
+            <div class="card p-0 mt-3">
+                <div class="card-header bg-dark">System Logs</div>
+                <div id="logsArea">Waiting for logs...</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // --- DATA STORAGE ---
+        let finalCoins = [];
+        let config = {};
+
+        // On Load: Get Config
+        window.onload = async () => {
+            let res = await fetch('/get_config');
+            config = await res.json();
+            document.getElementById('apiKey').value = config.apiKey || "";
+            document.getElementById('secret').value = config.secret || "";
+            document.getElementById('trainCoins').value = config.coins || "ETH/USDT, SOL/USDT";
+            document.getElementById('leverage').value = config.leverage || 5;
+            document.getElementById('riskPct').value = config.risk_pct || 5;
+            
+            // Check if bot running
+            let runRes = await fetch('/is_running');
+            let runData = await runRes.json();
+            if(runData.running) {
+                showStep(3);
+                toggleButtons(true);
+            }
+        };
+
+        function showStep(step) {
+            document.querySelectorAll('.step-section').forEach(el => el.classList.remove('step-active'));
+            document.getElementById(`step${step}`).classList.add('step-active');
+        }
+
+        // --- LOCK / UNLOCK UI ---
+        function toggleLock(isLocked, text="Processing...") {
+            const overlay = document.getElementById('loadingOverlay');
+            const loadingText = document.getElementById('loadingText');
+            const tabs = document.querySelectorAll('.nav-link');
+
+            if (isLocked) {
+                loadingText.innerText = text;
+                overlay.style.display = 'flex'; // Show Overlay
+                tabs.forEach(t => t.classList.add('disabled')); // Disable Tabs
+            } else {
+                overlay.style.display = 'none'; // Hide Overlay
+                tabs.forEach(t => t.classList.remove('disabled')); // Enable Tabs
+            }
+        }
+
+        // --- TAB 1: CONNECT ---
+        async function connectExchange() {
+            toggleLock(true, "Connecting to Binance...");
+            let key = document.getElementById('apiKey').value;
+            let secret = document.getElementById('secret').value;
+            try {
+                let res = await fetch('/connect', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({apiKey: key, secret: secret})
+                });
+                let data = await res.json();
+                if(data.status === 'ok') {
+                    document.getElementById('connectionStatus').innerHTML = `<span class="text-success">✅ Connected! Balance: $${data.balance}</span>`;
+                } else {
+                    document.getElementById('connectionStatus').innerHTML = `<span class="text-danger">❌ Error: ${data.message}</span>`;
+                }
+            } catch(e) { alert("Error connecting"); }
+            toggleLock(false);
+        }
+       // --- STEP 1: TRAIN ---
+        async function runTraining() {
+            let coins = document.getElementById('trainCoins').value;
+            if(!coins) { alert("Please enter coins"); return; }
+
+            // Lock Screen
+            toggleLock(true, "🧠 AI Training in Progress... This takes time!");
+            
+            try {
+                await fetch('/train', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({coins: coins})
+                });
+                
+                let loadText = document.getElementById('loadingText');
+                loadText.innerText = "✅ Training Complete!";
+                loadText.classList.remove('text-white');
+                loadText.classList.add('text-success');
+
+
+                setTimeout(() => {
+                    toggleLock(false);
+                    showStep(2); 
+                    
+                    // Reset Text Color for next time
+                    loadText.classList.remove('text-success');
+                    loadText.classList.add('text-white');
+                }, 1500);
+
+            } catch (e) {
+                alert("Training Failed: " + e);
+                toggleLock(false);
+            }
+        }
+        // --- STEP 2: BACKTEST ---
+        // --- STEP 2: BACKTEST ---
+        async function runBacktest() {
+            let coins = document.getElementById('trainCoins').value;
+            let days = document.getElementById('days').value;
+            let lev = document.getElementById('leverage').value;
+            let risk = document.getElementById('riskPct').value;
+
+            // Lock Screen
+            toggleLock(true, "📊 Running Backtest... Analyzing Market Data...");
+            
+            try {
+                let res = await fetch('/backtest', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({coins: coins, days: days, leverage: lev, risk_pct: risk})
+                });
+                let data = await res.json();
+                
+                // --- වෙනස් කළ කොටස ---
+                let loadText = document.getElementById('loadingText');
+                loadText.innerText = "✅ Analysis Complete!";
+                loadText.classList.remove('text-white');
+                loadText.classList.add('text-success');
+
+                setTimeout(() => {
+                    toggleLock(false);
+                    document.getElementById('resultsArea').classList.remove('d-none');
+                    
+                    let tbody = document.getElementById('btTableBody');
+                    tbody.innerHTML = "";
+                    
+                    data.results.forEach(r => {
+                        let riskClass = r.risk === "Safe" ? "risk-safe" : "risk-high";
+                        let checked = r.risk === "Safe" ? "checked" : ""; 
+                        
+                        let row = `<tr>
+                            <td>${r.coin}</td>
+                            <td>${r.win_rate}</td>
+                            <td class="text-success">${r.profit}</td>
+                            <td class="${riskClass}">${r.risk}</td>
+                            <td><input type="checkbox" class="coin-select" value="${r.coin}" ${checked}></td>
+                        </tr>`;
+                        tbody.innerHTML += row;
+                    });
+                    
+                    // Reset Text Color
+                    loadText.classList.remove('text-success');
+                    loadText.classList.add('text-white');
+                }, 1000);
+
+            } catch (e) {
+                alert("Backtest Error: " + e);
+                toggleLock(false);
+            }
+        }
+
+        function goToLive() {
+            finalCoins = [];
+            document.querySelectorAll('.coin-select:checked').forEach(cb => finalCoins.push(cb.value));
+            
+            if(finalCoins.length === 0) { alert("Select at least one coin!"); return; }
+            
+            document.getElementById('selectedCoinsDisplay').innerText = finalCoins.join(", ");
+            document.getElementById('displayRisk').innerText = document.getElementById('riskPct').value;
+            document.getElementById('displayLev').innerText = document.getElementById('leverage').value;
+            
+            showStep(3);
+        }
+
+        // --- STEP 3: LIVE ---
+        async function startBot() {
+            let lev = document.getElementById('leverage').value;
+            let risk = document.getElementById('riskPct').value;
+            
+            if(!confirm("Start Live Trading with REAL MONEY logic?")) return;
+
+            toggleLock(true, "Starting Bot...");
+            await fetch('/start_trading', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({coins: finalCoins.join(","), leverage: lev, risk_pct: risk})
+            });
+            toggleLock(false);
+            toggleButtons(true);
+        }
+
+        async function stopBot() {
+            if(!confirm("Stop the Bot?")) return;
+            
+            toggleLock(true, "Stopping Bot...");
+            await fetch('/stop_trading', {method: 'POST'});
+            toggleLock(false);
+            toggleButtons(false);
+        }
+
+        function toggleButtons(isRunning) {
+            if(isRunning) {
+                document.getElementById('btnStart').classList.add('d-none');
+                document.getElementById('btnStop').classList.remove('d-none');
+                document.getElementById('btnNewPair').disabled = true; 
+            } else {
+                document.getElementById('btnStart').classList.remove('d-none');
+                document.getElementById('btnStop').classList.add('d-none');
+                document.getElementById('btnNewPair').disabled = false;
+            }
+        }
+
+        function resetFlow() {
+            if(document.getElementById('btnStop').classList.contains('d-none') === false) {
+                alert("Please Stop the Bot first!");
+                return;
+            }
+            showStep(1); 
+        }
+
+        // --- LOGS ---
+        setInterval(async () => {
+            // Only update logs if we are not in training/backtesting lock
+            if(document.getElementById('loadingOverlay').style.display === 'flex') return;
+
+            let res = await fetch('/logs');
+            let data = await res.json();
+            let logDiv = document.getElementById('logsArea');
+            logDiv.innerHTML = data.logs.join('<br>') + "<br>...";
+        }, 2000);
+
+    </script>
+</body>
+</html>
